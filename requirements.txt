@@ -1,0 +1,6 @@
+python-dotenv
+slack-sdk
+requests
+openai
+python-docx
+openpyxl
