@@ -70,6 +70,32 @@ def extract_document_text(file_path: str, file_name: str) -> str:
     raise ValueError(f"요약을 지원하지 않는 파일 형식입니다: {extension}")
 
 
+def _looks_like_summary_meta_line(line: str) -> bool:
+    text = line.strip()
+    if not text:
+        return False
+    lowered = text.lower()
+    if "pdf" in lowered and any(
+        phrase in lowered
+        for phrase in ("변환", "저장", "복사", "드릴 수 없", "해드릴")
+    ):
+        return True
+    if "변환해드릴 수 없" in text or "변환해 드릴 수 없" in text:
+        return True
+    return False
+
+
+def strip_summary_meta_commentary(summary_text: str) -> str:
+    """요약 본문 끝에 붙는 PDF/도구 안내 등 메타 문장 제거."""
+    lines = summary_text.splitlines()
+    cleaned = [line for line in lines if not _looks_like_summary_meta_line(line)]
+
+    while cleaned and not cleaned[-1].strip():
+        cleaned.pop()
+
+    return "\n".join(cleaned).strip()
+
+
 def summarize_document_text(openai_client, extracted_text: str, user_request: str) -> str:
     if not extracted_text.strip():
         return "문서에서 읽을 수 있는 텍스트를 찾지 못했습니다."
@@ -85,7 +111,8 @@ def summarize_document_text(openai_client, extracted_text: str, user_request: st
                 "role": "system",
                 "content": (
                     "너는 문서 요약 비서야. 사용자 요청에 맞게 핵심만 간결하게 한국어로 요약해. "
-                    "기본은 3~5개 bullet point로 정리하고 사용자가 줄 수를 지정하면 그에 맞춰."
+                    "기본은 3~5개 bullet point로 정리하고 사용자가 줄 수를 지정하면 그에 맞춰. "
+                    "문서 요약 내용만 출력한다. PDF 변환, 파일 저장, 도구 능력에 대한 안내·사과·제안 문장은 절대 넣지 않는다."
                 ),
             },
             {
@@ -98,4 +125,18 @@ def summarize_document_text(openai_client, extracted_text: str, user_request: st
         ],
         temperature=0.3,
     )
-    return response.choices[0].message.content.strip()
+    return strip_summary_meta_commentary(response.choices[0].message.content.strip())
+
+
+def create_summary_docx(summary_text: str, source_file_name: str, output_path: str) -> str:
+    """요약 텍스트를 docx 파일로 저장 (이후 PDF 변환용)."""
+    document = Document()
+    document.add_heading(f"요약: {source_file_name}", level=1)
+    for line in summary_text.splitlines():
+        text = line.strip()
+        if text:
+            document.add_paragraph(text)
+    if not summary_text.strip():
+        document.add_paragraph("(요약 내용 없음)")
+    document.save(output_path)
+    return output_path

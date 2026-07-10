@@ -8,10 +8,16 @@ MAX_URLS_STORED = 50
 MAX_SUMMARY_CHARS = 500
 
 
-def make_session_key(channel_id: str, user_id: str, thread_ts: str | None = None) -> str:
-    """스레드 reply면 thread_ts 기준, 아니면 채널+사용자 기준."""
-    if thread_ts:
-        return f"{channel_id}:{thread_ts}"
+def make_session_key(
+    channel_id: str,
+    user_id: str,
+    thread_ts: str | None = None,
+    message_ts: str | None = None,
+) -> str:
+    """스레드/본문 메시지 앵커 기준. 파일 업로드 본문과 그 아래 reply가 같은 세션."""
+    anchor = thread_ts or message_ts
+    if anchor:
+        return f"{channel_id}:{anchor}"
     return f"{channel_id}:user:{user_id}"
 
 
